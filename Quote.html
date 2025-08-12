@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>报价小工具 | Quote Builder</title>
+  <meta name="description" content="一个可以在 GitHub Pages 上部署的简单报价计算网页。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- TailwindCSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'] },
+          colors: {
+            brand: {
+              50: '#eef9ff', 100: '#d8f0ff', 200: '#b9e4ff', 300: '#8dd3ff',
+              400: '#5dbaff', 500: '#348fff', 600: '#2569f3', 700: '#1e55c9',
+              800: '#1e459c', 900: '#1d3b7a'
+            }
+          },
+          boxShadow: {
+            soft: '0 10px 30px -12px rgba(0,0,0,0.25)'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html, body { height: 100%; }
+    .card { @apply bg-white rounded-2xl shadow-soft border border-slate-100; }
+    .btn { @apply inline-flex items-center justify-center rounded-xl px-3.5 py-2.5 text-sm font-semibold transition active:scale-[.99]; }
+    .btn-primary { @apply bg-brand-600 text-white hover:bg-brand-700; }
+    .btn-outline { @apply border border-slate-300 text-slate-700 hover:bg-slate-50; }
+    .btn-danger { @apply bg-red-600 text-white hover:bg-red-700; }
+    .input { @apply w-full rounded-xl border-slate-300 focus:border-brand-500 focus:ring-brand-500; }
+    .badge { @apply text-xs px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700; }
+    .kbd { @apply px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-700; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+  <header class="sticky top-0 z-10 backdrop-blur bg-white/70 border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
+      <div class="size-9 rounded-xl bg-brand-600 text-white grid place-items-center font-bold">¥</div>
+      <div class="flex-1">
+        <h1 class="text-lg sm:text-xl font-semibold">报价小工具</h1>
+        <p class="text-xs sm:text-sm text-slate-500">输入项目 → 勾选 → 自动汇总 → 一键复制文本</p>
+      </div>
+      <div class="hidden sm:flex items-center gap-2">
+        <button id="btnSave" class="btn btn-outline" title="保存到浏览器">保存</button>
+        <button id="btnLoad" class="btn btn-outline" title="从浏览器读取">读取</button>
+        <button id="btnExport" class="btn btn-outline" title="导出JSON">导出</button>
+        <label class="btn btn-outline cursor-pointer" title="从JSON导入">
+          导入<input id="fileImport" type="file" accept="application/json" class="hidden" />
+        </label>
+        <button id="btnReset" class="btn btn-danger" title="清空全部">清空</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-6 lg:grid-cols-3">
+    <!-- 左：新增项目 -->
+    <section class="card p-4 lg:col-span-1">
+      <h2 class="text-base font-semibold mb-3">新增项目</h2>
+      <form id="formAdd" class="grid gap-3">
+        <div>
+          <label class="block text-sm mb-1">型号 / 名称</label>
+          <input id="fName" class="input" placeholder="如：XT10挖掘机" required />
+        </div>
+        <div>
+          <label class="block text-sm mb-1">描述（可选）</label>
+          <input id="fDesc" class="input" placeholder="如：窄斗20cm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm mb-1">单价</label>
+            <input id="fPrice" class="input" type="number" min="0" step="0.01" placeholder="例如 200" required />
+          </div>
+          <div>
+            <label class="block text-sm mb-1">数量</label>
+            <input id="fQty" class="input" type="number" min="1" step="1" value="1" required />
+          </div>
+        </div>
+        <div class="flex items-center justify-between mt-1">
+          <div class="flex items-center gap-2 text-sm text-slate-500">
+            <span class="badge">Enter</span> 快速提交
+          </div>
+          <button class="btn btn-primary" type="submit">加入列表</button>
+        </div>
+      </form>
+
+      <div class="mt-4 border-t pt-4">
+        <h3 class="text-sm font-semibold mb-2">快速示例</h3>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-outline text-xs" data-demo="xt10">XT10 套餐示例</button>
+          <button class="btn btn-outline text-xs" data-demo="blank">清空并新建空白</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中：列表 -->
+    <section class="card p-4 lg:col-span-2">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold">项目清单</h2>
+        <div class="flex items-center gap-2 text-sm">
+          <label class="flex items-center gap-1"><input id="toggleAll" type="checkbox" class="size-4"> <span>全选/全不选</span></label>
+          <span class="text-slate-400">|</span>
+          <button id="btnDeleteUnchecked" class="btn btn-outline !px-2">删除未勾选</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-left text-slate-500 border-b">
+            <tr>
+              <th class="py-2 pr-2">选</th>
+              <th class="py-2 pr-2">型号/名称</th>
+              <th class="py-2 pr-2">描述</th>
+              <th class="py-2 pr-2 text-right">单价</th>
+              <th class="py-2 pr-2 text-right">数量</th>
+              <th class="py-2 pr-2 text-right">小计</th>
+              <th class="py-2">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody" class="divide-y"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 汇总与输出 -->
+    <section class="card p-4 lg:col-span-3">
+      <div class="grid lg:grid-cols-3 gap-6">
+        <!-- 汇总设置 -->
+        <div class="space-y-3">
+          <h2 class="text-base font-semibold">汇总设置</h2>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm mb-1">币种</label>
+              <select id="currency" class="input">
+                <option value="EUR">EUR 欧元 (€)</option>
+                <option value="USD">USD 美元 ($)</option>
+                <option value="CNY" selected>CNY 人民币 (¥)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm mb-1">税率（%）</label>
+              <input id="tax" class="input" type="number" min="0" step="0.01" value="0"/>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 items-end">
+            <div>
+              <label class="block text-sm mb-1">折扣</label>
+              <div class="flex gap-2">
+                <select id="discountType" class="input w-28">
+                  <option value="percent">百分比</option>
+                  <option value="amount">固定金额</option>
+                </select>
+                <input id="discountValue" class="input" type="number" min="0" step="0.01" value="0"/>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">百分比示例：10 = 9折；固定金额按币种计算。</p>
+            </div>
+            <div class="text-sm text-slate-600">
+              <div>已选项目：<span id="selCount" class="font-semibold">0</span> 个</div>
+              <div>小计（未税）：<span id="subtotal" class="font-semibold">0</span></div>
+              <div>税额：<span id="taxAmt" class="font-semibold">0</span></div>
+              <div>合计（含税）：<span id="grand" class="font-semibold">0</span></div>
+              <div class="mt-1 text-slate-400">折后价：<span id="final" class="font-semibold">0</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 输出模板 -->
+        <div class="space-y-3">
+          <h2 class="text-base font-semibold">输出模板</h2>
+          <textarea id="template" class="input h-40" placeholder="每行一个项目，使用 {{name}} {{desc}} {{qty}} {{unit}} {{lineTotal}} 等变量。">{{lines}}
+总价（未税）：{{subtotal}}
+税率：{{tax}}%，税额：{{taxAmt}}
+合计（含税）：{{grand}}
+优惠：{{discountLabel}}
+优惠后价格：{{final}}
+</textarea>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm mb-1">单行格式</label>
+              <input id="lineFormat" class="input" value="{{name}}{{#if desc}} {{desc}}{{/if}} {{unit}} {{price}} × {{qty}} = {{lineTotal}}" />
+              <p class="text-xs text-slate-500 mt-1">可用变量：name, desc, price, qty, lineTotal, unit</p>
+            </div>
+            <div>
+              <label class="block text-sm mb-1">数量=1时显示数量</label>
+              <select id="showQtyOne" class="input">
+                <option value="yes" selected>是</option>
+                <option value="no">否</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 预览与复制 -->
+        <div class="space-y-3">
+          <h2 class="text-base font-semibold">预览与复制</h2>
+          <textarea id="output" class="input h-40" readonly></textarea>
+          <div class="flex items-center gap-2">
+            <button id="btnCopy" class="btn btn-primary">一键复制</button>
+            <span id="copyHint" class="text-sm text-slate-500 hidden">已复制 ✅</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 sm:px-6 py-8 text-center text-xs text-slate-500">
+    <p>可直接部署到 <span class="font-semibold">GitHub Pages</span>。本地数据保存在浏览器的 <span class="kbd">localStorage</span> 中。</p>
+  </footer>
+
+  <script>
+    // --- 数据结构 ---
+    const state = {
+      currency: 'CNY',
+      tax: 0, // percent
+      discountType: 'percent',
+      discountValue: 0,
+      items: [], // {id, name, desc, price, qty, checked}
+    };
+
+    const els = {
+      formAdd: document.getElementById('formAdd'),
+      fName: document.getElementById('fName'),
+      fDesc: document.getElementById('fDesc'),
+      fPrice: document.getElementById('fPrice'),
+      fQty: document.getElementById('fQty'),
+      tbody: document.getElementById('tbody'),
+      toggleAll: document.getElementById('toggleAll'),
+      btnDeleteUnchecked: document.getElementById('btnDeleteUnchecked'),
+      currency: document.getElementById('currency'),
+      tax: document.getElementById('tax'),
+      discountType: document.getElementById('discountType'),
+      discountValue: document.getElementById('discountValue'),
+      selCount: document.getElementById('selCount'),
+      subtotal: document.getElementById('subtotal'),
+      taxAmt: document.getElementById('taxAmt'),
+      grand: document.getElementById('grand'),
+      final: document.getElementById('final'),
+      template: document.getElementById('template'),
+      lineFormat: document.getElementById('lineFormat'),
+      showQtyOne: document.getElementById('showQtyOne'),
+      output: document.getElementById('output'),
+      btnCopy: document.getElementById('btnCopy'),
+      copyHint: document.getElementById('copyHint'),
+      btnSave: document.getElementById('btnSave'),
+      btnLoad: document.getElementById('btnLoad'),
+      btnExport: document.getElementById('btnExport'),
+      fileImport: document.getElementById('fileImport'),
+      btnReset: document.getElementById('btnReset'),
+    };
+
+    const fmt = (num, currency) => new Intl.NumberFormat('zh-CN', { style: 'currency', currency }).format(Number(num)||0);
+    const unitSymbol = (currency) => ({CNY:'元', USD:'美元', EUR:'欧元'})[currency] || currency;
+
+    // --- 渲染函数 ---
+    function render() {
+      // 渲染列表
+      els.tbody.innerHTML = '';
+      state.items.forEach((it, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2 pr-2"><input type="checkbox" ${it.checked?'checked':''} data-act="check" data-id="${it.id}" class="size-4"/></td>
+          <td class="py-2 pr-2"><input data-act="edit-name" data-id="${it.id}" class="input" value="${esc(it.name)}"/></td>
+          <td class="py-2 pr-2"><input data-act="edit-desc" data-id="${it.id}" class="input" value="${esc(it.desc||'')}"/></td>
+          <td class="py-2 pr-2 text-right"><input data-act="edit-price" data-id="${it.id}" class="input text-right" type="number" step="0.01" min="0" value="${it.price}"/></td>
+          <td class="py-2 pr-2 text-right"><input data-act="edit-qty" data-id="${it.id}" class="input text-right" type="number" step="1" min="1" value="${it.qty}"/></td>
+          <td class="py-2 pr-2 text-right align-middle">${fmt(lineTotal(it), state.currency)}</td>
+          <td class="py-2 text-right">
+            <button class="btn btn-outline !px-2" data-act="dup" data-id="${it.id}">复制</button>
+            <button class="btn btn-danger !px-2" data-act="del" data-id="${it.id}">删除</button>
+          </td>`;
+        els.tbody.appendChild(tr);
+      });
+
+      // 计算汇总
+      const selected = state.items.filter(x => x.checked);
+      const selCount = selected.length;
+      const subtotal = round2(selected.reduce((s, x) => s + lineTotal(x), 0));
+      const taxAmt = round2(subtotal * (Number(state.tax)||0) / 100);
+      const grand = round2(subtotal + taxAmt);
+      const discount = state.discountType === 'percent'
+        ? round2(grand * (Number(state.discountValue)||0) / 100)
+        : Math.min(round2(Number(state.discountValue)||0), grand);
+      const final = round2(grand - discount);
+
+      els.selCount.textContent = selCount;
+      els.subtotal.textContent = fmt(subtotal, state.currency);
+      els.taxAmt.textContent = fmt(taxAmt, state.currency);
+      els.grand.textContent = fmt(grand, state.currency);
+      els.final.textContent = fmt(final, state.currency);
+
+      // 输出文本
+      const unit = unitSymbol(state.currency);
+      const showQtyOne = els.showQtyOne.value === 'yes';
+      const line = (it) => {
+        const values = {
+          name: it.name,
+          desc: it.desc || '',
+          price: `${fmt(it.price, state.currency)}`,
+          qty: it.qty,
+          lineTotal: fmt(lineTotal(it), state.currency),
+          unit,
+        };
+        return applyTemplate(els.lineFormat.value, values, { showQtyOne });
+      }
+      const lines = selected.map(line).join('\n');
+      const discountLabel = state.discountType==='percent' ? `${Number(state.discountValue)||0}%` : `${fmt(discount, state.currency)}`;
+      const outValues = {
+        lines,
+        subtotal: fmt(subtotal, state.currency),
+        tax: Number(state.tax)||0,
+        taxAmt: fmt(taxAmt, state.currency),
+        grand: fmt(grand, state.currency),
+        discountLabel,
+        final: fmt(final, state.currency),
+      };
+      els.output.value = applyTemplate(els.template.value, outValues);
+
+      // toggle master checkbox
+      els.toggleAll.checked = state.items.length>0 && state.items.every(x=>x.checked);
+    }
+
+    // --- 工具函数 ---
+    function lineTotal(it){ return round2((Number(it.price)||0) * (Number(it.qty)||0)); }
+    function round2(n){ return Math.round((Number(n)||0) * 100) / 100; }
+    function uid(){ return Math.random().toString(36).slice(2,10); }
+    function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
+
+    function applyTemplate(tpl, values, opts={}){
+      // 支持 {{var}} 与简单条件 {{#if desc}} ... {{/if}}
+      const withIf = tpl.replace(/\{\{#if (\w+)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_, key, content) => {
+        const v = values[key];
+        if (!v) return '';
+        return content;
+      });
+      return withIf.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+        if(key==='qty' && values.qty===1 && opts.showQtyOne===false) return '';
+        return values[key] ?? '';
+      }).replace(/\s+/g, (m)=> m.includes('\n')? m : m.replace(/\s{2,}/g, ' ')).trim();
+    }
+
+    // --- 事件绑定 ---
+    els.formAdd.addEventListener('submit', e => {
+      e.preventDefault();
+      const name = els.fName.value.trim(); if(!name) return;
+      const price = Number(els.fPrice.value||0);
+      const qty = Math.max(1, parseInt(els.fQty.value||1,10));
+      const desc = els.fDesc.value.trim();
+      state.items.push({ id: uid(), name, desc, price: round2(price), qty, checked: true });
+      els.formAdd.reset();
+      els.fQty.value = 1;
+      render();
+      els.fName.focus();
+    });
+
+    els.tbody.addEventListener('input', (e)=>{
+      const id = e.target.getAttribute('data-id');
+      const act = e.target.getAttribute('data-act');
+      const it = state.items.find(x => x.id===id);
+      if(!it) return;
+      if(act==='edit-name') it.name = e.target.value;
+      if(act==='edit-desc') it.desc = e.target.value;
+      if(act==='edit-price') it.price = round2(e.target.value);
+      if(act==='edit-qty') it.qty = Math.max(1, parseInt(e.target.value||1,10));
+      render();
+    });
+
+    els.tbody.addEventListener('click', (e)=>{
+      const id = e.target.getAttribute('data-id');
+      const act = e.target.getAttribute('data-act');
+      if(!id||!act) return;
+      if(act==='del') {
+        state.items = state.items.filter(x=>x.id!==id);
+      } else if(act==='dup') {
+        const it = state.items.find(x=>x.id===id);
+        if(it) state.items.push({ ...it, id: uid() });
+      }
+      render();
+    });
+
+    els.tbody.addEventListener('change', (e)=>{
+      const id = e.target.getAttribute('data-id');
+      const act = e.target.getAttribute('data-act');
+      if(act==='check'){
+        const it = state.items.find(x=>x.id===id);
+        if(it) it.checked = e.target.checked;
+        render();
+      }
+    });
+
+    els.toggleAll.addEventListener('change', ()=>{
+      const v = els.toggleAll.checked;
+      state.items.forEach(x=> x.checked = v);
+      render();
+    });
+
+    els.btnDeleteUnchecked.addEventListener('click', ()=>{
+      state.items = state.items.filter(x=> x.checked);
+      render();
+    });
+
+    // 汇总设置变更
+    ['currency','tax','discountType','discountValue','lineFormat','template','showQtyOne']
+      .forEach(id => els[id].addEventListener('input', ()=>{ 
+        state.currency = els.currency.value;
+        state.tax = Number(els.tax.value||0);
+        state.discountType = els.discountType.value;
+        state.discountValue = Number(els.discountValue.value||0);
+        render();
+      }));
+
+    // 复制
+    els.btnCopy.addEventListener('click', async ()=>{
+      els.output.select();
+      try { await navigator.clipboard.writeText(els.output.value); } catch (e) { document.execCommand('copy'); }
+      els.copyHint.classList.remove('hidden');
+      setTimeout(()=> els.copyHint.classList.add('hidden'), 1500);
+    });
+
+    // 存取
+    els.btnSave.addEventListener('click', ()=>{
+      localStorage.setItem('quoteBuilder:data', JSON.stringify(state));
+      toast('已保存到浏览器');
+    });
+    els.btnLoad.addEventListener('click', ()=>{
+      const raw = localStorage.getItem('quoteBuilder:data');
+      if(!raw) return toast('未找到已保存数据');
+      try { const s = JSON.parse(raw); Object.assign(state, s); } catch {}
+      render(); toast('已读取');
+    });
+    els.btnExport.addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'quote-data.json';
+      a.click();
+    });
+    els.fileImport.addEventListener('change', (e)=>{
+      const file = e.target.files[0]; if(!file) return;
+      const fr = new FileReader();
+      fr.onload = () => { try { const s = JSON.parse(fr.result); Object.assign(state, s); render(); toast('导入成功'); } catch { toast('导入失败'); } };
+      fr.readAsText(file);
+    });
+    els.btnReset.addEventListener('click', ()=>{
+      if(confirm('确定清空所有数据并恢复默认吗？')){ Object.assign(state, {currency:'CNY', tax:0, discountType:'percent', discountValue:0, items:[]}); render(); }
+    });
+
+    // 示例数据
+    document.querySelectorAll('[data-demo]').forEach(btn=>btn.addEventListener('click', ()=>{
+      const type = btn.getAttribute('data-demo');
+      if(type==='xt10'){
+        Object.assign(state, { currency:'EUR', tax:0, discountType:'percent', discountValue:0, items:[
+          {id:uid(), name:'XT10挖掘机', desc:'', price:200, qty:1, checked:true},
+          {id:uid(), name:'窄斗20cm', desc:'', price:10, qty:1, checked:true},
+          {id:uid(), name:'机械快换', desc:'', price:10, qty:1, checked:true},
+        ]});
+      } else if(type==='blank') {
+        Object.assign(state, { currency:'CNY', tax:0, discountType:'percent', discountValue:0, items:[] });
+      }
+      render();
+    }));
+
+    // 简单 toast
+    function toast(msg){
+      const el = document.createElement('div');
+      el.className = 'fixed left-1/2 -translate-x-1/2 bottom-6 bg-slate-900 text-white px-3 py-2 rounded-xl text-sm shadow-lg';
+      el.textContent = msg; document.body.appendChild(el);
+      setTimeout(()=>{ el.remove(); }, 1600);
+    }
+
+    // 初始化
+    (function init(){
+      // 载入上次数据（若有）
+      try { const raw = localStorage.getItem('quoteBuilder:auto'); if(raw){ Object.assign(state, JSON.parse(raw)); } } catch {}
+      render();
+      // 自动保存
+      setInterval(()=>{ localStorage.setItem('quoteBuilder:auto', JSON.stringify(state)); }, 3000);
+    })();
+  </script>
+</body>
+</html>
